@@ -41,7 +41,7 @@ pub struct Converter {
     /// (Lean name of the hypothesis, name of the axiom, its fact)
     pub hypotheses: Vec<(String, String, FactId)>,
     /// (Twee proof, number in it) -> fact
-    block_axioms: HashMap<(usize, String), FactId>,
+    pub(crate) block_axioms: HashMap<(usize, String), FactId>,
     block_lemmas: HashMap<(usize, String), FactId>,
     /// fact -> the facts its proof cites
     pub uses: HashMap<FactId, BTreeSet<FactId>>,

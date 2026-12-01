@@ -71,6 +71,74 @@ fn a_restated_lemma_is_removed() {
 }
 
 #[test]
+fn a_one_step_twee_goal_can_be_rederived() {
+    let proof = include_str!("../lean/Proof/direct_proof_15.out");
+    let shorter = compress(proof).unwrap();
+    assert_eq!((shorter.steps_before, shorter.steps_after), (15, 14));
+    assert!(!shorter.text.contains("lemma_0018"));
+    let after = translate(&shorter.text, "shorter.out").unwrap();
+    assert!(after.certified, "{:?}", after.messages);
+    assert_eq!(
+        after.messages[0],
+        "14 proof steps: 14 rewrite a subterm, 0 only instantiate an earlier equation"
+    );
+}
+
+#[test]
+fn the_conjecture_can_close_directly_from_an_axiom() {
+    let proof = "\
+fof(a1, axiom, ! [X] : (op(X,X) = X)).
+fof(conjecture0, conjecture, ! [X] : (op(op(X,X),op(X,X)) = op(X,X))).
+% lemma_0001: op(X,X) = X | deps: a1
+";
+    let shorter = compress(proof).unwrap();
+    assert_eq!((shorter.steps_before, shorter.steps_after), (1, 0));
+    assert!(translate(&shorter.text, "shorter.out").unwrap().certified);
+}
+
+#[test]
+fn rederiving_the_conjecture_must_save_a_step() {
+    let proof = "\
+fof(a1, axiom, ! [X] : (op(X,X) = X)).
+fof(conjecture0, conjecture, ! [X,Y] : (op(op(X,X),Y) = op(X,Y))).
+% lemma_0001: op(op(X,X),Y) = op(X,Y) | deps: a1
+";
+    let shorter = compress(proof).unwrap();
+    assert_eq!((shorter.steps_before, shorter.steps_after), (1, 1));
+    assert!(shorter.text.contains("% lemma_0001:"));
+}
+
+#[test]
+fn a_retained_twee_block_keeps_its_premises() {
+    let proof = "\
+fof(a1, axiom, ! [X] : (op(X,X) = X)).
+fof(conjecture0, conjecture, ! [X,Y] : (op(op(op(X,X),X),Y) = op(X,Y))).
+% lemma_0001: op(op(X,X),Y) = op(X,Y) | deps: a1
+% lemma_0002: op(X,op(Y,Y)) = op(X,Y) | deps: a1
+
+The conjecture is true! Here is a proof.
+
+Axiom 1 (lemma_0001): op(op(X,X),Y) = op(X,Y).
+Axiom 2 (lemma_0002): op(X,op(Y,Y)) = op(X,Y).
+
+Goal 1 (conjecture0): op(op(op(X,X),X),Y) = op(X,Y).
+Proof:
+  op(op(op(X,X),X),Y)
+= { by axiom 1 }
+  op(op(X,X),Y)
+= { by axiom 1 }
+  op(X,Y)
+
+RESULT: Theorem (the conjecture is true).
+";
+    let shorter = compress(proof).unwrap();
+    assert_eq!((shorter.steps_before, shorter.steps_after), (4, 4));
+    assert!(shorter.text.contains("% lemma_0002:"));
+    assert!(shorter.text.contains("Goal 1 (conjecture0)"));
+    assert!(translate(&shorter.text, "shorter.out").unwrap().certified);
+}
+
+#[test]
 fn a_step_that_is_not_one_rewrite_is_reported() {
     // the second line claims what no rewrite can give
     let broken = PROOF.replace(

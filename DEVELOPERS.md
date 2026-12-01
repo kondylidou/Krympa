@@ -263,7 +263,9 @@ replaces its proof this way unless `--no-compress` is given. The benchmark
 driver runs the phases one by one, so its step counts are without it. It uses the same one-rewrite search, and no
 prover. It removes a superposition line when every step that uses it can be
 derived in one rewrite from the other equations instead, then removes the lines
-nothing needs any more. Twee sections are left as they are. The result is
-translated once more and kept only if every step still checks. Example: in a
-22-step proof of 650 ⇒ 448, one lemma is derived through three Vampire steps
-although it follows in one rewrite from its neighbour and the axiom.
+nothing needs any more. It can rederive the conjecture itself, including when
+the final Twee block proves it in one step. Other Twee sections are unchanged.
+The result is translated once more and kept only if every step still checks.
+Example: in a 22-step proof of 650 ⇒ 448, one lemma is derived through three
+Vampire steps although it follows in one rewrite from its neighbour and the
+axiom.
