@@ -4,8 +4,7 @@
 #
 # Usage: ./run [--eager] [timeout_secs] [krympa_binary]
 #
-#   --eager   run the phases of `krympa --eager` (collect, shorten, minimize)
-#             instead of the default one (direct)
+#   --eager   prove every lemma, as `krympa --eager` does
 
 BENCHMARK_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$BENCHMARK_DIR")"
@@ -48,7 +47,7 @@ echo "======================================"
 echo "Krympa benchmark run starting"
 echo "Timeout per benchmark : ${TIMEOUT_SECS}s"
 echo "Krympa binary         : ${KRYMPA_BINARY}"
-echo "Search                : ${EAGER[0]:-default}"
+echo "Lemmas proved         : ${EAGER[0]:-those the search can use}"
 echo "Logs directory        : ${BENCHMARK_DIR}/output_logs"
 echo "======================================"
 echo

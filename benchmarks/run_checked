@@ -12,7 +12,7 @@ FLAGS=()
 INPUT=""
 for arg in "$@"; do
   case "$arg" in
-    --eager|--direct|--term-size|--refine) FLAGS+=("$arg") ;;
+    --eager|--term-size|--refine) FLAGS+=("$arg") ;;
     -*) echo "Unknown option: $arg"; exit 1 ;;
     *) INPUT="$arg" ;;
   esac

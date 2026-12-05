@@ -72,7 +72,7 @@ fn a_restated_lemma_is_removed() {
 
 #[test]
 fn a_one_step_twee_goal_can_be_rederived() {
-    let proof = include_str!("../lean/Proof/direct_proof_15.out");
+    let proof = include_str!("../lean/Proof/krympa_proof_15.out");
     let shorter = compress(proof).unwrap();
     assert_eq!((shorter.steps_before, shorter.steps_after), (15, 14));
     assert!(!shorter.text.contains("lemma_0018"));

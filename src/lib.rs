@@ -2,7 +2,6 @@ pub mod alpha_match;
 pub mod collect;
 pub mod compress;
 pub mod dag;
-pub mod direct;
 pub mod execution;
 pub mod lean;
 pub mod logging;

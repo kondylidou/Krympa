@@ -1,29 +1,85 @@
-use crate::provers::{proof_length, prove_lemmas};
+//! Phases 1 and 2: prove the lemmas of Vampire's proof and shorten their proofs.
+//!
+//! A lemma is proved in three variants (big-step, small-step, abstracted) with
+//! two provers, and the shortest proof is kept. `minimize` only ever looks at
+//! the lemmas it can reach from its arrival candidates, so only those are
+//! proved:
+//!
+//!   1. the arrival candidates of `minimize`: the last lemmas of the proof;
+//!   2. the lemmas their proofs use, then the lemmas those use, and so on.
+//!
+//! "Uses" means what it means in `minimize`: the lemmas cited by the Twee
+//! proof of the kept variant. With `--eager`, every lemma is proved instead.
+
+use crate::minimize::MAX_ARRIVAL_CANDIDATES;
+use crate::provers::{proof_length, prove_lemmas, prove_lemmas_into, reset_proof_dir};
+use crate::regex_cache::cached_regex;
 use crate::utils::*;
 use regex::Regex;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-/// Phase 1: extract lemmas, and run provers on them.
-/// Produces `summary.json` for use in Phase 2.
-pub fn collect(input_file: &str, proof_file: &str, suffix: String) {
+const LEMMAS_DIR: &str = "lemmas";
+const PROOFS_DIR: &str = "proofs";
+
+/// Write the lemmas of the Vampire proof, prove them and shorten the
+/// small-step proofs. Produces `summary.json` for `minimize`.
+pub fn collect(vampire_file: &str, summary_file: &str, suffix: &str, eager: bool) {
+    if eager {
+        collect_every_lemma(vampire_file, suffix);
+        shorten_proofs(summary_file);
+    } else {
+        collect_needed_lemmas(vampire_file, summary_file, suffix);
+    }
+}
+
+/// `--eager`: prove every lemma, whether the search can use it or not.
+fn collect_every_lemma(vampire_file: &str, suffix: &str) {
     crate::klog_info!("[INFO] Phase 1: Collection");
-    crate::klog_debug!("[DEBUG] Input: {}", input_file);
-    crate::klog_debug!("[DEBUG] Output: {}", proof_file);
-
-    let all_lemma_files = extract_lemma_files(proof_file);
-
-    // run provers on all lemma files
-    let provers = ["vampire", "twee"];
-    let results = prove_lemmas(&all_lemma_files, &provers, "proofs");
+    let all_lemma_files = extract_lemma_files(vampire_file);
+    let results = prove_lemmas(&all_lemma_files, &["vampire", "twee"], PROOFS_DIR);
     crate::klog_info!("[INFO] Phase 1 summary: {} lemmas proved.", results.len());
-    save_summary(&results, &suffix);
+    save_summary(&results, suffix);
+}
+
+/// Prove the lemmas that `minimize` can reach, and shorten their proofs.
+fn collect_needed_lemmas(vampire_file: &str, summary_file: &str, suffix: &str) {
+    let started = std::time::Instant::now();
+    crate::klog_info!("[INFO] Phase 1: Collection of the lemmas the search can use");
+    let mut lemmas = Lemmas::extract(vampire_file);
+    if let Err(why) = lemmas.prove_arrival_candidates() {
+        // Nothing to search with: `minimize` then keeps Vampire's proof.
+        crate::klog_debug!("[DEBUG] No lemmas collected: {}", why);
+        save_summary(&HashMap::new(), suffix);
+        return;
+    }
+    lemmas.prove_reachable();
+    save_summary(&lemmas.proved, suffix);
+
+    // Shortening proves some lemmas again from abstracted statements. Such a
+    // proof may use a lemma that was not needed before, so close up again.
+    loop {
+        shorten_proofs(summary_file);
+        if lemmas.prove_reachable() == 0 {
+            break;
+        }
+        save_summary(&lemmas.proved, suffix);
+    }
+
+    crate::klog_info!(
+        "[INFO] Proved {} of {} lemmas ({} prover runs instead of {}) in {:.0} s",
+        lemmas.attempted.len(),
+        lemmas.files.len(),
+        6 * lemmas.attempted.len(),
+        6 * lemmas.files.len(),
+        started.elapsed().as_secs_f64()
+    );
 }
 
 /// Write the lemma problems of the Vampire proof in all three variants
 /// (big-step, small-step, abstracted) and return the files. Nothing is proved.
-pub fn extract_lemma_files(proof_file: &str) -> Vec<String> {
+fn extract_lemma_files(proof_file: &str) -> Vec<String> {
     let lemmas_dir = "lemmas".to_string();
 
     if Path::new(&lemmas_dir).exists() {
@@ -80,7 +136,7 @@ fn is_existential(lemma_file: &Path) -> bool {
 }
 
 /// Save what was proved as `summary_<suffix>.json` for the later phases.
-pub fn save_summary(results: &HashMap<u32, (String, String, String)>, suffix: &str) {
+fn save_summary(results: &HashMap<u32, (String, String, String)>, suffix: &str) {
     let mut lemma_nums: Vec<u32> = results.keys().cloned().collect();
     lemma_nums.sort();
     crate::klog_debug!(
@@ -102,9 +158,119 @@ pub fn save_summary(results: &HashMap<u32, (String, String, String)>, suffix: &s
     );
 }
 
+/// The lemmas of a Vampire proof and what has been proved of them so far.
+struct Lemmas {
+    /// lemma number -> its problem files (big-step, small-step, abstracted)
+    files: BTreeMap<u32, Vec<String>>,
+    /// lemma number -> (kept variant, prover, proof), as in `summary.json`
+    proved: HashMap<u32, (String, String, String)>,
+    attempted: BTreeSet<u32>,
+}
+
+impl Lemmas {
+    fn extract(vampire_file: &str) -> Self {
+        let mut files: BTreeMap<u32, Vec<String>> = BTreeMap::new();
+        for file in extract_lemma_files(vampire_file) {
+            if let Some(number) = lemma_number(&file) {
+                files.entry(number).or_default().push(file);
+            }
+        }
+        reset_proof_dir(PROOFS_DIR);
+        Lemmas {
+            files,
+            proved: HashMap::new(),
+            attempted: BTreeSet::new(),
+        }
+    }
+
+    /// Prove the given lemmas in all variants; returns the ones that were proved.
+    fn prove(&mut self, numbers: &BTreeSet<u32>) -> BTreeSet<u32> {
+        let files: Vec<String> = numbers
+            .iter()
+            .filter_map(|n| self.files.get(n))
+            .flatten()
+            .cloned()
+            .collect();
+        self.attempted.extend(numbers);
+        let results = prove_lemmas_into(&files, &["vampire", "twee"], PROOFS_DIR);
+        let proved = results.keys().copied().collect();
+        self.proved.extend(results);
+        proved
+    }
+
+    /// The arrival candidates of `minimize`: going back from the end of the
+    /// proof, the first lemmas that have no Skolem constant and can be proved.
+    fn prove_arrival_candidates(&mut self) -> Result<(), String> {
+        let skolem = cached_regex(r"\bsK\d+\b");
+        let mut candidates = Vec::new();
+        for number in self.files.keys().rev() {
+            let statement = load_lemma(LEMMAS_DIR, &format!("big_step_lemma_{:04}", number))?;
+            if !skolem.is_match(&statement) {
+                candidates.push(*number);
+            }
+        }
+        let mut found = 0;
+        let mut next = candidates.into_iter();
+        while found < MAX_ARRIVAL_CANDIDATES {
+            let batch: BTreeSet<u32> = next.by_ref().take(MAX_ARRIVAL_CANDIDATES - found).collect();
+            if batch.is_empty() {
+                break;
+            }
+            found += self.prove(&batch).len();
+        }
+        Ok(())
+    }
+
+    /// Prove every lemma that a proved lemma uses, until nothing new turns up.
+    /// Returns how many lemmas were attempted.
+    fn prove_reachable(&mut self) -> usize {
+        let mut attempted = 0;
+        loop {
+            let wanted: BTreeSet<u32> = self
+                .proved
+                .iter()
+                .flat_map(|(number, (variant, _, _))| used_lemmas(*number, variant))
+                .filter(|n| self.files.contains_key(n) && !self.attempted.contains(n))
+                .collect();
+            if wanted.is_empty() {
+                return attempted;
+            }
+            attempted += wanted.len();
+            self.prove(&wanted);
+        }
+    }
+}
+
+/// The lemmas that the kept proof of a lemma uses, read the way `minimize`
+/// reads them: from the Twee proof of the kept variant, if there is one.
+fn used_lemmas(number: u32, variant: &str) -> BTreeSet<u32> {
+    let twee_proof = Path::new(PROOFS_DIR)
+        .join("twee_tmp")
+        .join(format!("{}_twee.proof", variant));
+    let mut used = fs::read_to_string(twee_proof)
+        .map(|proof| cited_lemmas(&proof))
+        .unwrap_or_default();
+    used.remove(&number);
+    used
+}
+
+/// Numbers of the lemmas a Twee proof cites as axioms or goals.
+pub fn cited_lemmas(twee_proof: &str) -> BTreeSet<u32> {
+    cached_regex(r"(?m)^\s*(?:Axiom|Goal)\s+\d+\s+\(lemma_(\d+)\)")
+        .captures_iter(twee_proof)
+        .filter_map(|caps| caps[1].parse().ok())
+        .collect()
+}
+
+/// `lemmas/small-step/small_step_lemma_0021.p` -> 21
+fn lemma_number(file: &str) -> Option<u32> {
+    let stem = Path::new(file).file_stem()?.to_str()?;
+    stem.rsplit('_').next()?.parse().ok()
+}
+
 /// Phase 2: Shorten history proofs by replacing history lemmas with abstract lemmas
 /// and rerunning provers on updated files.
-pub fn shorten_proofs(summary_file: &str) {
+fn shorten_proofs(summary_file: &str) {
     crate::klog_info!("[INFO] Phase 2: Shorten small-step proofs");
 
     let lemmas_dir = "lemmas".to_string();

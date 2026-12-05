@@ -7,15 +7,9 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 use wait_timeout::ChildExt;
 
-/// The phases the benchmark run starts one by one: those of a whole run, or
-/// of a whole run with `--eager`. The last one reports the number of steps.
-pub fn phases(eager: bool) -> &'static [&'static str] {
-    if eager {
-        &["run_vampire", "collect", "shorten", "minimize"]
-    } else {
-        &["run_vampire", "direct"]
-    }
-}
+/// The phases of a whole run, which the benchmark run starts one by one.
+/// The last one reports the number of steps.
+pub const PHASES: [&str; 3] = ["run_vampire", "collect", "minimize"];
 
 #[derive(Debug)]
 pub struct BenchmarkResult {
@@ -28,7 +22,7 @@ pub struct BenchmarkResult {
 /// `input_folder`: folder with input files
 /// `krympa_bin`: path to prebuilt krympa binary
 /// `timeout_secs`: per-command timeout (seconds)
-/// `eager`: run the phases of `krympa --eager` instead of the default ones
+/// `eager`: pass `--eager` on to Krympa
 pub fn run(input_folder: &str, krympa_bin: &str, timeout_secs: u64, eager: bool) {
     let input_dir = Path::new(input_folder);
     if !input_dir.is_dir() {
@@ -51,8 +45,7 @@ pub fn run(input_folder: &str, krympa_bin: &str, timeout_secs: u64, eager: bool)
         })
         .collect();
 
-    let commands = phases(eager);
-    let last = commands[commands.len() - 1];
+    let flags: &[&str] = if eager { &["--eager"] } else { &[] };
     let mut all_results: Vec<BenchmarkResult> = Vec::new();
 
     crate::klog_info!("Starting benchmarking in folder: {}", input_dir.display());
@@ -66,10 +59,11 @@ pub fn run(input_folder: &str, krympa_bin: &str, timeout_secs: u64, eager: bool)
         let mut vampire_steps: Option<usize> = None;
         let mut minimized_steps: Option<usize> = None;
 
-        for cmd in commands {
+        for cmd in &PHASES {
             crate::klog_debug!("Running '{} {}' ...", cmd, input_str);
 
             let mut child = match Command::new(krympa_bin)
+                .args(flags)
                 .args([cmd, input_str.as_str()])
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
@@ -134,7 +128,7 @@ pub fn run(input_folder: &str, krympa_bin: &str, timeout_secs: u64, eager: bool)
             }
 
             // --- Minimized proof length ---
-            if *cmd == last {
+            if *cmd == "minimize" {
                 for line in stdout.lines() {
                     if let Some(rest) = line.strip_prefix("[RESULT] Total steps:") {
                         if let Ok(n) = rest.trim().parse::<usize>() {

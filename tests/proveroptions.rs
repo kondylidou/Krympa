@@ -23,6 +23,7 @@ fn flags_are_stripped_from_the_arguments() {
         "--twee",
         "twee",
         "--eager",
+        "--lean",
         "--debug",
         "p.p",
     ]
@@ -34,6 +35,7 @@ fn flags_are_stripped_from_the_arguments() {
         flags,
         Flags {
             term_size: true,
+            eager: true,
             debug: true,
             vampire: Some("/opt/vampire".into()),
             twee: Some("twee".into()),
@@ -41,7 +43,7 @@ fn flags_are_stripped_from_the_arguments() {
         }
     );
     // what belongs to a whole run is left for `parse_request`
-    assert_eq!(rest, ["--eager", "p.p"]);
+    assert_eq!(rest, ["--lean", "p.p"]);
 }
 
 #[test]
@@ -69,11 +71,10 @@ fn a_problem_file_alone_asks_for_the_whole_run() {
         })
     );
     assert_eq!(
-        request(&["--lean", "p.p", "--eager", "--no-compress"]),
+        request(&["--lean", "p.p", "--no-compress"]),
         Ok(Request::Whole {
             input: "p.p".into(),
             options: WholeRun {
-                eager: true,
                 compress: false,
                 lean: true,
                 vampire_proof: None
@@ -83,24 +84,25 @@ fn a_problem_file_alone_asks_for_the_whole_run() {
 }
 
 #[test]
-fn a_whole_run_proves_only_the_lemmas_it_needs_unless_told_otherwise() {
-    use krympa::bench_run::phases;
-    use krympa::execution::{Request, WholeRun};
-    assert!(!WholeRun::default().eager);
-    // `--direct` was the name of what is now the default; it still goes through
+fn every_lemma_is_proved_only_when_asked_for() {
+    use krympa::execution::{parse_flags, PHASES};
+    let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert!(!parse_flags(&args(&["collect", "p.p"])).0.eager);
+    let (flags, rest) = parse_flags(&args(&["--eager", "collect", "p.p"]));
+    assert!(flags.eager);
+    assert_eq!(rest, ["collect", "p.p"]);
+    // one way through the phases; the earlier flag and phases are gone
+    assert!(request(&["--direct", "p.p"]).is_err());
+    assert!(request(&["direct", "p.p"]).is_err());
+    assert!(request(&["shorten", "p.p"]).is_err());
+    // the benchmark run starts the phases of a whole run one by one
     assert_eq!(
-        request(&["--direct", "p.p"]),
-        Ok(Request::Whole {
-            input: "p.p".into(),
-            options: WholeRun::default()
-        })
+        krympa::bench_run::PHASES,
+        ["run_vampire", "collect", "minimize"]
     );
-    // the benchmark run starts the same phases one by one
-    assert_eq!(phases(false), ["run_vampire", "direct"]);
-    assert_eq!(
-        phases(true),
-        ["run_vampire", "collect", "shorten", "minimize"]
-    );
+    assert!(krympa::bench_run::PHASES
+        .iter()
+        .all(|phase| PHASES.contains(phase)));
 }
 
 #[test]
@@ -121,11 +123,11 @@ fn a_whole_run_removes_avoidable_steps_unless_told_not_to() {
 fn a_whole_run_can_start_from_a_saved_vampire_proof() {
     use krympa::execution::{Request, WholeRun};
     assert_eq!(
-        request(&["--eager", "--vampire-proof", "saved.out", "p.p"]),
+        request(&["--lean", "--vampire-proof", "saved.out", "p.p"]),
         Ok(Request::Whole {
             input: "p.p".into(),
             options: WholeRun {
-                eager: true,
+                lean: true,
                 vampire_proof: Some("saved.out".into()),
                 ..WholeRun::default()
             }
@@ -138,7 +140,7 @@ fn a_whole_run_can_start_from_a_saved_vampire_proof() {
     assert_eq!(options.vampire_proof.as_deref(), Some("--lean"));
     assert!(!options.lean);
     assert!(request(&["p.p", "--vampire-proof"]).is_err());
-    assert!(request(&["--vampire-proof", "saved.out", "direct", "p.p"]).is_err());
+    assert!(request(&["--vampire-proof", "saved.out", "minimize", "p.p"]).is_err());
 }
 
 #[test]
@@ -199,7 +201,7 @@ fn malformed_requests_are_rejected() {
     assert!(request(&["collect"]).is_err());
     assert!(request(&["lean"]).is_err());
     assert!(request(&["prove", "p.p"]).is_err());
-    assert!(request(&["--eager", "minimize", "p.p"]).is_err());
+    assert!(request(&["--no-compress", "minimize", "p.p"]).is_err());
     assert!(request(&["--lean", "compress", "proof_p.out"]).is_err());
     assert!(request(&["--compress", "p.p"]).is_err());
     assert!(request(&["--eagerr", "p.p"]).is_err());

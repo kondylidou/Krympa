@@ -1,4 +1,4 @@
-use krympa::direct::cited_lemmas;
+use krympa::collect::cited_lemmas;
 
 const TWEE_PROOF: &str = "\
 The conjecture is true! Here is a proof.

@@ -73,7 +73,7 @@ overwritten by every run.
 
 | Option | Effect |
 |---|---|
-| `--eager` | Prove every lemma of the Vampire proof before the search, as in the paper, instead of only the lemmas the search can use. Usually finds the same proof in more time. |
+| `--eager` | Prove every lemma of the Vampire proof, as in the paper, instead of only the lemmas the search can use. Usually finds the same proof in more time. |
 | `--no-compress` | Keep the steps that could be bypassed; see below. |
 | `--lean` | Write the proof as a Lean file and have Lean check it; see below. |
 | `--vampire-proof <file>` | Start from a saved Vampire proof (an `output/vampire_proof_<problem>.out` of an earlier run) instead of running Vampire. Vampire's proof depends on its version and platform, so this repeats a run from the same start. |

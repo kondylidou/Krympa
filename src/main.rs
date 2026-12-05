@@ -1,14 +1,15 @@
 use krympa::execution::{
-    absolute, apply_flags, enter_krympa_home, parse_flags, parse_request, Request, WholeRun,
+    absolute, apply_flags, eager_requested, enter_krympa_home, parse_flags, parse_request, Request,
+    WholeRun,
 };
 use krympa::utils::extract_suffix;
-use krympa::{collect, compress, direct, lean, minimize, problem, provers};
+use krympa::{collect, compress, lean, minimize, problem, provers};
 use std::path::Path;
 use std::{env, fs, process};
 
-const USAGE: &str = "Usage: krympa [--eager] [--no-compress] [--lean] [--vampire-proof <file>] \
-     [--term-size] [--refine] [--debug] [--sequential] [--vampire <exe>] [--twee <exe>] <problem.p>\n\
-     One phase only: krympa [flags] <run_vampire|collect|shorten|minimize|direct|group> <problem.p>\n\
+const USAGE: &str = "Usage: krympa [--no-compress] [--lean] [--vampire-proof <file>] \
+     [--eager] [--term-size] [--refine] [--debug] [--sequential] [--vampire <exe>] [--twee <exe>] <problem.p>\n\
+     One phase only: krympa [flags] <run_vampire|collect|minimize|group> <problem.p>\n\
      On a proof file: krympa <lean|compress> <proof.out>";
 
 fn main() {
@@ -84,12 +85,10 @@ fn run_whole(input_file: &str, options: &WholeRun) -> bool {
     if !started {
         return false;
     }
-    let search: &[&str] = if options.eager {
-        &["collect", "shorten", "minimize"]
-    } else {
-        &["direct"]
-    };
-    if search.iter().any(|phase| !run_phase(phase, input_file)) {
+    if ["collect", "minimize"]
+        .iter()
+        .any(|phase| !run_phase(phase, input_file))
+    {
         krympa::klog_error!(
             "No shortened proof. Vampire's proof is in output/vampire_proof_{}.out",
             suffix
@@ -177,11 +176,7 @@ fn run_phase(phase: &str, input_file: &str) -> bool {
     match phase {
         "run_vampire" => provers::run_vampire_command(input_file, &vampire_file),
         "collect" => {
-            collect::collect(input_file, &vampire_file, suffix);
-            true
-        }
-        "shorten" => {
-            collect::shorten_proofs(&summary_file);
+            collect::collect(&vampire_file, &summary_file, &suffix, eager_requested());
             true
         }
         "group" => {
@@ -192,11 +187,6 @@ fn run_phase(phase: &str, input_file: &str) -> bool {
             input_file,
             &vampire_file,
             minimize::try_minimize(input_file, &vampire_file, &summary_file),
-        )),
-        "direct" => report(minimize::keep_shorter_than_vampire(
-            input_file,
-            &vampire_file,
-            direct::try_direct(input_file, &vampire_file, &summary_file, &suffix),
         )),
         _ => unreachable!("parse_request only lets the known phases through"),
     }

@@ -32,8 +32,7 @@ cargo test
 | `src/problem.rs` | Reading the input problem. A `cnf` problem (unit clauses, goal negated) is rewritten to `fof` form in `output/input_problem_<name>.p`; `include` is rejected. |
 | `src/provers.rs` | Every call of Twee and Vampire, where their executables come from, proof length, term size. |
 | `src/proof_turnaround.rs` | Turning Vampire's refutation into a forward proof. |
-| `src/collect.rs` | `collect`, `shorten`, `group`. |
-| `src/direct.rs` | `direct`: collecting only the lemmas that are needed. |
+| `src/collect.rs` | `collect`: proving the lemmas and shortening their proofs; `group`. |
 | `src/minimize.rs` | `minimize`: the search over arrival and departure lemmas. |
 | `src/prove.rs` | Proving one goal with both provers and choosing between the two proofs. |
 | `src/trim.rs` | Dropping the parts of a segment that later segments do not use. |
@@ -64,27 +63,23 @@ by git:
 | `output/` | `vampire_proof_<name>.out`, `summary_<name>.json` (kept proof per lemma), `proof_<name>.out`, and the graph and lemmas of the chosen arrival lemma. |
 | `lemmas/` | Lemma problems in `big-step/`, `small-step/`, `abstracted/`; temporary problems in `tmp/`. |
 | `proofs/` | The kept proof of each lemma; every proof found, in `vampire_tmp/` and `twee_tmp/`. |
-| `tmp/` | Proofs made by `shorten`, which are then copied to `proofs/`. |
+| `tmp/` | Proofs made when `collect` shortens, which are then copied to `proofs/`. |
 
 ## The Phases
 
-`./krympa <problem.p>` runs `run_vampire` and `direct`; with `--eager` it runs
-`run_vampire`, `collect`, `shorten` and `minimize` in turn. Each phase can
-also be run on its own and reads what the previous one wrote. A step is one
-Twee rewrite or one Vampire inference.
+`./krympa <problem.p>` runs `run_vampire`, `collect` and `minimize` in turn.
+Each phase can also be run on its own and reads what the previous one wrote. A
+step is one Twee rewrite or one Vampire inference.
 
 ```bash
 ./benchmarking_binary generate benchmarks/Proofs11.lean   # writes benchmarks/input11/
 INPUT=benchmarks/input11/Equation650_implies_Equation448.p
 ./krympa run_vampire "$INPUT"
-./krympa direct "$INPUT"
-# or, instead of direct, the phases of --eager:
 ./krympa collect "$INPUT"
-./krympa shorten "$INPUT"
 ./krympa minimize "$INPUT"
 ```
 
-`--term-size` and `--refine` are read by `minimize` and `direct`; `--eager`,
+`--eager` is read by `collect`, `--term-size` and `--refine` by `minimize`;
 `--no-compress`, `--lean` and `--vampire-proof` only go with a whole run, which
 removes avoidable steps at the end unless told not to. With `--vampire-proof
 <file>`, the whole run writes that file to `output/vampire_proof_<name>.out`
@@ -96,10 +91,8 @@ with a non-zero status. `./krympa lean <proof.out>` and
 | Phase | What it does |
 |---|---|
 | `run_vampire` | Proves the problem with Vampire and turns the refutation into a forward proof. The equations it derives are the lemmas, numbered in order. |
-| `collect` | Proves every lemma in three variants with Vampire and Twee (7 s per call) and keeps the shortest proof. Big-step: from the axioms. Small-step: from the axioms and all earlier lemmas. Abstracted: from the axioms, with one subterm of the lemma replaced by a variable. |
-| `shorten` | Proves small-step lemmas again, using the abstracted statement of an earlier lemma where that variant was kept. |
-| `minimize` | Tries each of the last 5 lemmas as arrival lemma and, for each, the lemmas its proof depends on as departure lemma. The proof then has three segments: axioms to departure lemma, departure to arrival lemma, arrival lemma to conjecture. The first is taken from the Vampire proof, the other two are proved again by both provers. The combination with the fewest steps is written out, unless Vampire's own proof is shorter or no combination works: then Vampire's proof, in the same format (`keep_shorter_than_vampire`; `direct` ends the same way). |
-| `direct` | Replaces `collect`, `shorten` and `minimize`; see below. |
+| `collect` | Proves the lemmas the search can use (every lemma with `--eager`; see [Which Lemmas Are Proved](#which-lemmas-are-proved)) in three variants with Vampire and Twee (7 s per call) and keeps the shortest proof. Big-step: from the axioms. Small-step: from the axioms and all earlier lemmas. Abstracted: from the axioms, with one subterm of the lemma replaced by a variable. Then it shortens: it proves small-step lemmas again, using the abstracted statement of an earlier lemma where that variant was kept. |
+| `minimize` | Tries each of the last 5 lemmas as arrival lemma and, for each, the lemmas its proof depends on as departure lemma. The proof then has three segments: axioms to departure lemma, departure to arrival lemma, arrival lemma to conjecture. The first is taken from the Vampire proof, the other two are proved again by both provers. The combination with the fewest steps is written out, unless Vampire's own proof is shorter or no combination works: then Vampire's proof, in the same format (`keep_shorter_than_vampire`). |
 | `group` | Optional analysis: groups the lemmas by the axioms their proofs use, in `output/structural_groups.txt`. |
 
 For debugging use `./krympa --debug --sequential <phase> "$INPUT"`: one prover
@@ -125,7 +118,7 @@ The benchmarks are the files `benchmarks/Proofs*.lean`, with the equations in
 |---|---|
 | `../benchmarking_binary generate Proofs11.lean` | Writes the problems of one benchmark file to `input11/`, one `.p` file each. |
 | `./run_checked [--eager] [--term-size] [--refine] <problem.p>` | Runs Krympa, checks the proof in Lean, removes avoidable steps and checks again. Exit status 0 only if Lean accepted both. |
-| `./run [--eager] [timeout] [binary]` | Generates the problems of every benchmark file and runs the phases of a whole run on each (those of `--eager` if given), one by one, with a limit of `timeout` seconds per phase (default 600) and the given Krympa binary (default `../krympa`). Logs go to `output_logs/`; at the end it prints their summary. |
+| `./run [--eager] [timeout] [binary]` | Generates the problems of every benchmark file and runs the three phases on each, one by one (`collect` with `--eager` if given), with a limit of `timeout` seconds per phase (default 600) and the given Krympa binary (default `../krympa`). Logs go to `output_logs/`; at the end it prints their summary. |
 | `../benchmarking_binary summarize output_logs` | The summary: per benchmark file and overall, the average number of steps of Vampire's and Krympa's proofs, for all problems and for those whose Vampire proof has at least 15 steps. |
 
 `run` reads the line `[RESULT] Total steps:` from Krympa's output, so that line
@@ -135,7 +128,7 @@ s = small-step, a = abstracted) are in the git history, up to commit `308f3c2`.
 They expect the earlier layout, with the code in `rust/`.
 
 How the averages are counted: a problem where a phase ran out of time is left
-out. Krympa's count is never above Vampire's, since the last phase keeps Vampire's
+out. Krympa's count is never above Vampire's, since `minimize` keeps Vampire's
 proof when it finds nothing shorter; written in Krympa's format, that proof can
 have fewer steps than Vampire's own count when Vampire restates a step.
 
@@ -179,28 +172,28 @@ Proof:
 
 A Twee proof, unchanged: each `= { by ... }` is one step.
 
-## Direct
+## Which Lemmas Are Proved
 
-`direct` is the search of a whole run; `--eager` replaces it by `collect`,
-`shorten` and `minimize`. `collect` proves every lemma, but `minimize` only
-looks at the lemmas it can reach from its arrival candidates. `direct` proves
-exactly those:
+`minimize` only looks at the lemmas it can reach from its arrival candidates,
+so `collect` proves exactly those:
 
 1. The lemma problems are written in all three variants, but not proved.
 2. The arrival candidates are proved: going back from the end of the proof, the
    first 5 lemmas that have no Skolem constant and a proof.
 3. For each proved lemma, the lemmas its kept Twee proof cites are proved next.
    This repeats until nothing new turns up.
-4. `shorten` and `minimize` run unchanged on what was proved.
+4. The proofs are shortened. A shortened proof can cite a lemma that was not
+   needed before, so steps 3 and 4 repeat until nothing new turns up.
 
-A lemma that is proved is treated as in `collect`, so the segmentation, the
-candidates, `--term-size` and `--refine` are those of the pipeline.
-On ten large problems it proved 38% of the lemmas and took 62% of the time.
+With `--eager`, `collect` proves every lemma and then shortens once, as in the
+paper. Either way a lemma gets the same treatment, so the segmentation, the
+candidates, `--term-size` and `--refine` do not depend on it. On ten large
+problems the default proved 38% of the lemmas and took 62% of the time.
 
 One difference remains: `minimize` redirects a lemma that also occurs as an
-internal lemma of some Twee proof. `direct` only knows the Twee proofs it made,
-so it can end up with other departure candidates and a different proof (4 of
-18 test proofs, three of them shorter).
+internal lemma of some Twee proof. Without `--eager` it only sees the Twee
+proofs of the needed lemmas, so it can end up with other departure candidates
+and a different proof (4 of 18 test proofs, three of them shorter).
 
 ## Term Size and Final Refinement
 
