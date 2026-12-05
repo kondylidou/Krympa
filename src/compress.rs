@@ -91,7 +91,7 @@ pub fn compress(proof_text: &str) -> Result<Compressed, String> {
         .iter()
         .copied()
         .filter(|fact| converter.item_of.contains_key(fact))
-        .filter(|&fact| !twee_goal.is_some_and(|(goal, _)| fact == goal))
+        .filter(|&fact| twee_goal.is_none_or(|(goal, _)| fact != goal))
         .collect();
     let item = |fact: FactId| &proof.items[converter.item_of[&fact]];
     let mut proof_lines = Lines {
