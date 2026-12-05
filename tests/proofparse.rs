@@ -4,15 +4,25 @@ use krympa::superpose::VampStep;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn write_tmp(content: &str) -> String {
+    // The tests run in parallel and the clock can give two of them the same
+    // time, so the name also carries a number of its own.
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
     let mut path: PathBuf = std::env::temp_dir();
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    path.push(format!("krympa_vamp_test_{}.txt", nanos));
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    path.push(format!(
+        "krympa_vamp_test_{}_{}_{}.txt",
+        std::process::id(),
+        nanos,
+        number
+    ));
     fs::write(&path, content).unwrap();
     path.to_string_lossy().to_string()
 }

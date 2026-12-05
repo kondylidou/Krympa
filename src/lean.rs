@@ -131,8 +131,7 @@ impl Converter {
         let fact = Fact::new(&format!("assumed_{}", self.counter), &lhs, &rhs);
         let fact = self.library.add(fact);
         self.assumed.push(name.to_string());
-        let comment = format!("{}: used but not proved in this file", name);
-        self.emit_have(fact, "sorry", &comment);
+        self.emit_have(fact, "sorry", name, "used but not proved in this file");
         self.register(name, fact);
         Ok(fact)
     }
@@ -145,11 +144,13 @@ impl Converter {
 
     // ---- emitting -----------------------------------------------------------
 
-    fn emit_have(&mut self, id: FactId, proof: &str, comment: &str) {
+    /// One `have`. Its comment starts with the Lean name, which is the name
+    /// the other comments and the proof terms use, and gives the name of the
+    /// step in the proof file (`label`) next to it.
+    fn emit_have(&mut self, id: FactId, proof: &str, label: &str, how: &str) {
         let cited = std::mem::take(&mut self.library.used);
         self.uses.insert(id, cited);
-        let label = comment.split(':').next().unwrap_or("").to_string();
-        self.labels.insert(id, label);
+        self.labels.insert(id, label.to_string());
         let fact = self.fact(id);
         let binder = if fact.vars.is_empty() {
             String::new()
@@ -162,8 +163,10 @@ impl Converter {
             format!("∃ ({} : G), ", fact.witnesses.join(" "))
         };
         let have = format!(
-            "  -- {}\n  have {}{} :\n      {}{} =\n      {} :=\n    {}\n",
-            comment,
+            "  -- {} ({} in the proof file): {}\n  have {}{} :\n      {}{} =\n      {} :=\n    {}\n",
+            fact.lean_name,
+            label,
+            how,
             fact.lean_name,
             binder,
             exists,
@@ -279,7 +282,7 @@ impl Converter {
                 (self.fail(name, &how), how)
             }
         };
-        self.emit_have(fact, &proof, &format!("{}: {}", name, how));
+        self.emit_have(fact, &proof, name, &how);
         self.register(name, fact);
         Ok(())
     }
@@ -437,7 +440,8 @@ impl Converter {
         self.emit_have(
             id,
             &proof,
-            &format!("{}: {}, witness {}", name, how, terms.join(", ")),
+            name,
+            &format!("{}, witness {}", how, terms.join(", ")),
         );
         self.register(name, id);
         true
@@ -487,7 +491,7 @@ impl Converter {
             unreachable!("only called for chains");
         };
         let label = if name.is_empty() {
-            format!("Lemma {} (block {})", number, block)
+            format!("Lemma {} of Twee proof {}", number, block)
         } else {
             name.clone()
         };
@@ -557,8 +561,11 @@ impl Converter {
         } else {
             notes.join("; ")
         };
-        let comment = format!("{}: {} steps: {}", label, lines.len(), summary);
-        self.emit_have(fact, &proof, &comment);
+        let count = match lines.len() {
+            1 => "1 step".to_string(),
+            n => format!("{} steps", n),
+        };
+        self.emit_have(fact, &proof, &label, &format!("{}: {}", count, summary));
 
         if *is_lemma {
             self.block_lemmas.insert((*block, number.clone()), fact);
