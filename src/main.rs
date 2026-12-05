@@ -6,7 +6,7 @@ use krympa::{collect, compress, direct, lean, minimize, problem, provers};
 use std::path::Path;
 use std::{env, fs, process};
 
-const USAGE: &str = "Usage: krympa [--direct] [--no-compress] [--lean] [--vampire-proof <file>] \
+const USAGE: &str = "Usage: krympa [--eager] [--no-compress] [--lean] [--vampire-proof <file>] \
      [--term-size] [--refine] [--debug] [--sequential] [--vampire <exe>] [--twee <exe>] <problem.p>\n\
      One phase only: krympa [flags] <run_vampire|collect|shorten|minimize|direct|group> <problem.p>\n\
      On a proof file: krympa <lean|compress> <proof.out>";
@@ -84,10 +84,10 @@ fn run_whole(input_file: &str, options: &WholeRun) -> bool {
     if !started {
         return false;
     }
-    let search: &[&str] = if options.direct {
-        &["direct"]
-    } else {
+    let search: &[&str] = if options.eager {
         &["collect", "shorten", "minimize"]
+    } else {
+        &["direct"]
     };
     if search.iter().any(|phase| !run_phase(phase, input_file)) {
         krympa::klog_error!(

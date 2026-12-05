@@ -113,8 +113,9 @@ pub const TOOLS: [&str; 2] = ["lean", "compress"];
 /// What a whole run does after the search.
 #[derive(Debug, PartialEq, Eq)]
 pub struct WholeRun {
-    /// `--direct`: prove only the lemmas the search can use
-    pub direct: bool,
+    /// `--eager`: prove every lemma of Vampire's proof before the search,
+    /// instead of only the lemmas the search can use
+    pub eager: bool,
     /// remove avoidable steps from the proof; `--no-compress` turns it off
     pub compress: bool,
     /// `--lean`: check the proof in Lean
@@ -127,7 +128,7 @@ pub struct WholeRun {
 impl Default for WholeRun {
     fn default() -> Self {
         WholeRun {
-            direct: false,
+            eager: false,
             compress: true,
             lean: false,
             vampire_proof: None,
@@ -138,7 +139,7 @@ impl Default for WholeRun {
 /// What the command line asks for, once the flags above have been stripped.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Request {
-    /// `krympa [--direct] [--no-compress] [--lean] [--vampire-proof <file>] <problem>`:
+    /// `krympa [--eager] [--no-compress] [--lean] [--vampire-proof <file>] <problem>`:
     /// every phase, from Vampire's proof to the shortened one.
     Whole { input: String, options: WholeRun },
     /// `krympa <phase> <problem>`: one phase, reading what the previous one wrote.
@@ -154,7 +155,9 @@ pub fn parse_request(args: &[String]) -> Result<Request, String> {
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--direct" => options.direct = true,
+            "--eager" => options.eager = true,
+            // the name of the default search while `--eager` was the default
+            "--direct" => {}
             "--no-compress" => options.compress = false,
             "--lean" => options.lean = true,
             "--vampire-proof" => {
@@ -178,7 +181,7 @@ pub fn parse_request(args: &[String]) -> Result<Request, String> {
         [command] => Err(format!("'{}' needs a file", command)),
         [command, _] if !is_command(command) => Err(format!("Unknown command '{}'", command)),
         [command, _] if options != WholeRun::default() => Err(format!(
-            "--direct, --no-compress, --lean and --vampire-proof belong to a whole run and cannot be combined with '{}'",
+            "--eager, --no-compress, --lean and --vampire-proof belong to a whole run and cannot be combined with '{}'",
             command
         )),
         [tool, proof] if TOOLS.contains(tool) => Ok(Request::Tool {

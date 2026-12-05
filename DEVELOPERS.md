@@ -68,8 +68,8 @@ by git:
 
 ## The Phases
 
-`./krympa <problem.p>` runs `run_vampire`, `collect`, `shorten` and `minimize`
-in turn; with `--direct` it runs `run_vampire` and `direct`. Each phase can
+`./krympa <problem.p>` runs `run_vampire` and `direct`; with `--eager` it runs
+`run_vampire`, `collect`, `shorten` and `minimize` in turn. Each phase can
 also be run on its own and reads what the previous one wrote. A step is one
 Twee rewrite or one Vampire inference.
 
@@ -77,12 +77,14 @@ Twee rewrite or one Vampire inference.
 ./benchmarking_binary generate benchmarks/Proofs11.lean   # writes benchmarks/input11/
 INPUT=benchmarks/input11/Equation650_implies_Equation448.p
 ./krympa run_vampire "$INPUT"
+./krympa direct "$INPUT"
+# or, instead of direct, the phases of --eager:
 ./krympa collect "$INPUT"
 ./krympa shorten "$INPUT"
-./krympa minimize "$INPUT"      # or, instead of the last three: ./krympa direct "$INPUT"
+./krympa minimize "$INPUT"
 ```
 
-`--term-size` and `--refine` are read by `minimize` and `direct`; `--direct`,
+`--term-size` and `--refine` are read by `minimize` and `direct`; `--eager`,
 `--no-compress`, `--lean` and `--vampire-proof` only go with a whole run, which
 removes avoidable steps at the end unless told not to. With `--vampire-proof
 <file>`, the whole run writes that file to `output/vampire_proof_<name>.out`
@@ -122,8 +124,8 @@ The benchmarks are the files `benchmarks/Proofs*.lean`, with the equations in
 | Command | Does |
 |---|---|
 | `../benchmarking_binary generate Proofs11.lean` | Writes the problems of one benchmark file to `input11/`, one `.p` file each. |
-| `./run_checked [--direct] [--term-size] [--refine] <problem.p>` | Runs Krympa, checks the proof in Lean, removes avoidable steps and checks again. Exit status 0 only if Lean accepted both. |
-| `./run [timeout] [binary]` | Generates the problems of every benchmark file and runs the four phases on each, with a limit of `timeout` seconds per phase (default 600) and the given Krympa binary (default `../krympa`). Logs go to `output_logs/`; at the end it prints their summary. |
+| `./run_checked [--eager] [--term-size] [--refine] <problem.p>` | Runs Krympa, checks the proof in Lean, removes avoidable steps and checks again. Exit status 0 only if Lean accepted both. |
+| `./run [--eager] [timeout] [binary]` | Generates the problems of every benchmark file and runs the phases of a whole run on each (those of `--eager` if given), one by one, with a limit of `timeout` seconds per phase (default 600) and the given Krympa binary (default `../krympa`). Logs go to `output_logs/`; at the end it prints their summary. |
 | `../benchmarking_binary summarize output_logs` | The summary: per benchmark file and overall, the average number of steps of Vampire's and Krympa's proofs, for all problems and for those whose Vampire proof has at least 15 steps. |
 
 `run` reads the line `[RESULT] Total steps:` from Krympa's output, so that line
@@ -133,7 +135,7 @@ s = small-step, a = abstracted) are in the git history, up to commit `308f3c2`.
 They expect the earlier layout, with the code in `rust/`.
 
 How the averages are counted: a problem where a phase ran out of time is left
-out. Krympa's count is never above Vampire's, since `minimize` keeps Vampire's
+out. Krympa's count is never above Vampire's, since the last phase keeps Vampire's
 proof when it finds nothing shorter; written in Krympa's format, that proof can
 have fewer steps than Vampire's own count when Vampire restates a step.
 
@@ -179,8 +181,10 @@ A Twee proof, unchanged: each `= { by ... }` is one step.
 
 ## Direct
 
-`collect` proves every lemma, but `minimize` only looks at the lemmas it can
-reach from its arrival candidates. `direct` proves exactly those:
+`direct` is the search of a whole run; `--eager` replaces it by `collect`,
+`shorten` and `minimize`. `collect` proves every lemma, but `minimize` only
+looks at the lemmas it can reach from its arrival candidates. `direct` proves
+exactly those:
 
 1. The lemma problems are written in all three variants, but not proved.
 2. The arrival candidates are proved: going back from the end of the proof, the

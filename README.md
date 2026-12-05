@@ -73,7 +73,7 @@ overwritten by every run.
 
 | Option | Effect |
 |---|---|
-| `--direct` | Prove only the lemmas the search can use, instead of every lemma of the Vampire proof. Usually finds the same proof in less time. |
+| `--eager` | Prove every lemma of the Vampire proof before the search, as in the paper, instead of only the lemmas the search can use. Usually finds the same proof in more time. |
 | `--no-compress` | Keep the steps that could be bypassed; see below. |
 | `--lean` | Write the proof as a Lean file and have Lean check it; see below. |
 | `--vampire-proof <file>` | Start from a saved Vampire proof (an `output/vampire_proof_<problem>.out` of an earlier run) instead of running Vampire. Vampire's proof depends on its version and platform, so this repeats a run from the same start. |
@@ -94,7 +94,7 @@ overwritten by every run.
 At the end, Krympa removes a step when every step that uses it can be derived
 in one rewrite from the other equations instead. No prover is called, and the
 shorter proof is kept only if every step still checks. `--no-compress` turns
-this off, e.g. to reproduce the step counts of the paper.
+this off; `--eager --no-compress` runs the method of the paper.
 
 `--lean` writes the proof to `lean/Proof/proof_<problem>.lean`, runs Lean 4 on
 it (`lean` must be installed) and reports whether Lean accepted it; the command

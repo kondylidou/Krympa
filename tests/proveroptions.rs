@@ -22,7 +22,7 @@ fn flags_are_stripped_from_the_arguments() {
         "--term-size",
         "--twee",
         "twee",
-        "--direct",
+        "--eager",
         "--debug",
         "p.p",
     ]
@@ -41,7 +41,7 @@ fn flags_are_stripped_from_the_arguments() {
         }
     );
     // what belongs to a whole run is left for `parse_request`
-    assert_eq!(rest, ["--direct", "p.p"]);
+    assert_eq!(rest, ["--eager", "p.p"]);
 }
 
 #[test]
@@ -69,16 +69,37 @@ fn a_problem_file_alone_asks_for_the_whole_run() {
         })
     );
     assert_eq!(
-        request(&["--lean", "p.p", "--direct", "--no-compress"]),
+        request(&["--lean", "p.p", "--eager", "--no-compress"]),
         Ok(Request::Whole {
             input: "p.p".into(),
             options: WholeRun {
-                direct: true,
+                eager: true,
                 compress: false,
                 lean: true,
                 vampire_proof: None
             }
         })
+    );
+}
+
+#[test]
+fn a_whole_run_proves_only_the_lemmas_it_needs_unless_told_otherwise() {
+    use krympa::bench_run::phases;
+    use krympa::execution::{Request, WholeRun};
+    assert!(!WholeRun::default().eager);
+    // `--direct` was the name of what is now the default; it still goes through
+    assert_eq!(
+        request(&["--direct", "p.p"]),
+        Ok(Request::Whole {
+            input: "p.p".into(),
+            options: WholeRun::default()
+        })
+    );
+    // the benchmark run starts the same phases one by one
+    assert_eq!(phases(false), ["run_vampire", "direct"]);
+    assert_eq!(
+        phases(true),
+        ["run_vampire", "collect", "shorten", "minimize"]
     );
 }
 
@@ -100,11 +121,11 @@ fn a_whole_run_removes_avoidable_steps_unless_told_not_to() {
 fn a_whole_run_can_start_from_a_saved_vampire_proof() {
     use krympa::execution::{Request, WholeRun};
     assert_eq!(
-        request(&["--direct", "--vampire-proof", "saved.out", "p.p"]),
+        request(&["--eager", "--vampire-proof", "saved.out", "p.p"]),
         Ok(Request::Whole {
             input: "p.p".into(),
             options: WholeRun {
-                direct: true,
+                eager: true,
                 vampire_proof: Some("saved.out".into()),
                 ..WholeRun::default()
             }
@@ -178,9 +199,9 @@ fn malformed_requests_are_rejected() {
     assert!(request(&["collect"]).is_err());
     assert!(request(&["lean"]).is_err());
     assert!(request(&["prove", "p.p"]).is_err());
-    assert!(request(&["--direct", "minimize", "p.p"]).is_err());
+    assert!(request(&["--eager", "minimize", "p.p"]).is_err());
     assert!(request(&["--lean", "compress", "proof_p.out"]).is_err());
     assert!(request(&["--compress", "p.p"]).is_err());
-    assert!(request(&["--directt", "p.p"]).is_err());
+    assert!(request(&["--eagerr", "p.p"]).is_err());
     assert!(request(&["p.p", "q.p"]).is_err());
 }

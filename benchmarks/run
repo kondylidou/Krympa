@@ -2,7 +2,10 @@
 # Run Krympa on every problem of every benchmark file Proofs*.lean in this
 # folder, then print a summary of the step counts.
 #
-# Usage: ./run [timeout_secs] [krympa_binary]
+# Usage: ./run [--eager] [timeout_secs] [krympa_binary]
+#
+#   --eager   run the phases of `krympa --eager` (collect, shorten, minimize)
+#             instead of the default one (direct)
 
 BENCHMARK_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$BENCHMARK_DIR")"
@@ -16,6 +19,11 @@ TIMEOUT_SECS=600
 KRYMPA_BINARY="$KRYMPA_BINARY_DEFAULT"
 
 # argument parsing
+EAGER=()
+if [ "$1" = "--eager" ]; then
+    EAGER=(--eager)
+    shift
+fi
 if [ $# -ge 1 ]; then
     if [[ "$1" =~ ^[0-9]+$ ]]; then
         TIMEOUT_SECS="$1"
@@ -27,8 +35,8 @@ if [ $# -ge 1 ]; then
 fi
 
 if [ $# -gt 2 ]; then
-    echo "Usage: $0 [timeout_secs] [krympa_binary]"
-    echo "   or: $0 [krympa_binary]"
+    echo "Usage: $0 [--eager] [timeout_secs] [krympa_binary]"
+    echo "   or: $0 [--eager] [krympa_binary]"
     exit 1
 fi
 
@@ -40,6 +48,7 @@ echo "======================================"
 echo "Krympa benchmark run starting"
 echo "Timeout per benchmark : ${TIMEOUT_SECS}s"
 echo "Krympa binary         : ${KRYMPA_BINARY}"
+echo "Search                : ${EAGER[0]:-default}"
 echo "Logs directory        : ${BENCHMARK_DIR}/output_logs"
 echo "======================================"
 echo
@@ -62,7 +71,7 @@ run_benchmark_file() {
     log_file="$BENCHMARK_DIR/output_logs/${base}.log"
     echo "Running benchmarking for $base (timeout=${TIMEOUT_SECS}s)..."
 
-    "$BENCHMARK_BINARY" "$input_folder" "$TIMEOUT_SECS" "$KRYMPA_BINARY" > "$log_file" 2>&1
+    "$BENCHMARK_BINARY" "${EAGER[@]}" "$input_folder" "$TIMEOUT_SECS" "$KRYMPA_BINARY" > "$log_file" 2>&1
 
     echo "Finished benchmarking for $base"
     echo "Log written to $log_file"

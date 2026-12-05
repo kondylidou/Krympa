@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run Krympa on one problem and check the resulting proof in Lean.
 #
-# Usage: ./run_checked [--direct] [--term-size] [--refine] <input-file>
+# Usage: ./run_checked [--eager] [--term-size] [--refine] <input-file>
 #
 #   The options are passed on to krympa.
 #
@@ -12,13 +12,13 @@ FLAGS=()
 INPUT=""
 for arg in "$@"; do
   case "$arg" in
-    --direct|--term-size|--refine) FLAGS+=("$arg") ;;
+    --eager|--direct|--term-size|--refine) FLAGS+=("$arg") ;;
     -*) echo "Unknown option: $arg"; exit 1 ;;
     *) INPUT="$arg" ;;
   esac
 done
 if [ -z "$INPUT" ] || [ ! -f "$INPUT" ]; then
-  echo "Usage: $0 [--direct] [--term-size] [--refine] <input-file>"
+  echo "Usage: $0 [--eager] [--term-size] [--refine] <input-file>"
   exit 1
 fi
 
