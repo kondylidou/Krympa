@@ -23,7 +23,8 @@ fn a_benchmark_file_becomes_one_problem_per_theorem() {
     fs::create_dir_all(dir.join("Equations")).unwrap();
     fs::write(
         dir.join("Equations/Eqns1_999.lean"),
-        "-- equation 1 := x = x\nequation 3 := x = x ◇ x\nequation 8 := x = x ◇\n  (y ◇ x)\n",
+        "-- equation 1 := x = x\nequation 3 := x = x ◇ x\n-- equation 4 := x = x ◇ y\n\
+         equation 8 := x = x ◇\n  (y ◇ x)\n",
     )
     .unwrap();
     fs::write(
@@ -32,7 +33,8 @@ fn a_benchmark_file_becomes_one_problem_per_theorem() {
     )
     .unwrap();
 
-    // equation 1 is commented out, so its theorem is skipped
+    // equation 1 is commented out, so its theorem is skipped; the commented-out
+    // equation 4 is not part of equation 3, the line before it
     assert_eq!(generate_problems(&dir.join("Proofs7.lean")), Ok((1, 1)));
     let problem = fs::read_to_string(dir.join("input7/Equation3_implies_Equation8.p")).unwrap();
     assert_eq!(

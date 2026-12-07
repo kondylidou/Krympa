@@ -313,7 +313,10 @@ pub fn generate_problems(proofs_file: &Path) -> Result<(usize, usize), String> {
 }
 
 /// Equation number -> its statement, from the `Eqns*.lean` files. A statement
-/// may continue on the following lines, up to the next `equation`.
+/// may continue on the following lines, up to the next `equation`. Comment
+/// lines are left out: the equations that the project defines elsewhere are
+/// commented out in these files, and such a line is not part of the statement
+/// before it.
 fn equation_index(dir: &Path) -> Result<std::collections::HashMap<u32, String>, String> {
     let start = crate::regex_cache::cached_regex(r"^equation\s+(\d+)\s*:=");
     let mut index = std::collections::HashMap::new();
@@ -327,6 +330,9 @@ fn equation_index(dir: &Path) -> Result<std::collections::HashMap<u32, String>, 
         let mut current: Option<(u32, Vec<String>)> = None;
         for line in text.lines() {
             let line = line.trim();
+            if line.starts_with("--") {
+                continue;
+            }
             if let Some(found) = start.captures(line) {
                 if let Some((number, parts)) = current.take() {
                     index.insert(number, parts.join(" ").trim().to_string());
