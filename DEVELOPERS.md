@@ -15,8 +15,10 @@ cargo test
 - The build also compiles the OCaml extractor into `ocaml_install/tptp_parser`,
   so `dune` must be installed.
 - The two binaries and `tptp_parser` are tracked by git; a build shows up in
-  `git status`. `Cargo.lock` is tracked too, so everyone builds with the same
-  versions of the dependencies.
+  `git status`. They are the ones built on the Mac. On another machine, run
+  `./build.sh` after every checkout or pull that touches them, as it puts all
+  three back for that machine. `Cargo.lock` is tracked too, so everyone builds
+  with the same versions of the dependencies.
 - CI runs the three `cargo` checks and fails on any formatting difference or
   clippy warning. It uses the latest stable Rust, so its clippy can flag code
   that passes locally; `rustup update stable` avoids that.

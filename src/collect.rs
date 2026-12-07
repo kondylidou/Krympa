@@ -112,8 +112,9 @@ fn extract_lemma_files(proof_file: &str) -> Vec<String> {
         fs::create_dir_all(&mode_dir).expect("Failed to create mode directory");
 
         // run OCaml parser to extract lemmas for the given mode
-        run_ocaml_parser(proof_file, mode)
-            .unwrap_or_else(|_| panic!("Failed to extract lemmas for mode '{}'", mode));
+        run_ocaml_parser(proof_file, mode).unwrap_or_else(|problem| {
+            panic!("Failed to extract lemmas for mode '{}': {}", mode, problem)
+        });
 
         // move extracted lemma files to mode directory
         for entry in fs::read_dir(&lemmas_dir).expect("Failed to read lemmas directory") {
