@@ -1,0 +1,43 @@
+% === Input Problem ===
+fof(a1, axiom,
+    ! [X0, X1, X2, X3] :
+        (X0 = op(X1,op(X0,op(X0,op(X2,X0)))))
+).
+
+fof(conjecture0, conjecture,
+    ! [X0, X1, X2, X3] :
+        (X0 = op(X1,op(X2,op(X3,op(X3,X0)))))
+).
+
+
+% === Superposition Steps ===
+% lemma_0001: op(X0,op(X1,X0)) = op(X2,op(op(X0,op(X1,X0)),X0)) | deps: a_1: ! [X0,X1,X2,X3] : op(X1,op(X0,op(X0,op(X2,X0)))) = X0
+% lemma_0002: op(op(X1,op(X1,op(X2,X1))),X1) = op(X3,op(op(op(X1,op(X1,op(X2,X1))),X1),op(X1,op(X1,op(X2,X1))))) | deps: lemma_0001: op(X0,op(X1,X0)) = op(X2,op(op(X0,op(X1,X0)),X0)), a_1: ! [X0,X1,X2,X3] : op(X1,op(X0,op(X0,op(X2,X0)))) = X0
+
+% === Superposition Steps ===
+% small_step_lemma_0003: op(X2,X0) = op(op(X0,op(X0,op(X1,X0))),X0) | deps: lemma_0002, a_1: ! [X0,X1,X2,X3] : op(X1,op(X0,op(X0,op(X2,X0)))) = X0
+
+The conjecture is true! Here is a proof.
+
+Axiom 1 (a1): X = op(Y, op(X, op(X, op(Z, X)))).
+Axiom 2 (small_step_lemma_0003): op(op(X, op(X, op(Y, X))), X) = op(Z, X).
+
+Lemma 3: op(Z, Y) = op(X, Y).
+Proof:
+  op(Z, Y)
+= { by axiom 2 (small_step_lemma_0003) R->L }
+  op(op(Y, op(Y, op(W, Y))), Y)
+= { by axiom 2 (small_step_lemma_0003) }
+  op(X, Y)
+
+Goal 1 (conjecture0): x0 = op(x1, op(x2, op(x3, op(x3, x0)))).
+Proof:
+  x0
+= { by axiom 1 (a1) }
+  op(x1, op(x0, op(x0, op(x3, x0))))
+= { by lemma 3 R->L }
+  op(x1, op(x2, op(x0, op(x3, x0))))
+= { by lemma 3 R->L }
+  op(x1, op(x2, op(x3, op(x3, x0))))
+
+RESULT: Theorem (the conjecture is true).

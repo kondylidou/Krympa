@@ -201,3 +201,38 @@ fn a_lemma_named_conjecture_is_a_listed_premise() {
         translation.messages
     );
 }
+
+/// Equation 469 implies equation 603. The line `lemma_0002` is `lemma_0001`
+/// with the axiom applied at two of the eleven occurrences of `X1`. The side
+/// to which the axiom rewrites is a variable, so it also fits the whole left
+/// side of the line. The search must give that up when the right side does
+/// not follow.
+#[test]
+fn a_rewrite_at_some_of_many_occurrences_is_found() {
+    let proof = std::fs::read_to_string("tests/data/proof_469_603.out").unwrap();
+    let translation = translate(&proof, "proof.out").unwrap();
+    assert!(translation.certified, "{:?}", translation.messages);
+    assert!(!translation.lean.contains("sorry"));
+    assert!(translation
+        .lean
+        .contains("one rewrite with op_law at 2 occurrences, closed by lemma_1"));
+    assert!(compress(&proof).is_ok());
+}
+
+/// Equation 1163 implies equation 1378: `lemma_0004` is one rewrite with the
+/// two lemmas it lists, at two occurrences. It must not be proved from other
+/// equations instead.
+#[test]
+fn the_listed_premises_are_used_when_they_suffice() {
+    let proof = std::fs::read_to_string("tests/data/proof_1163_1378.out").unwrap();
+    let translation = translate(&proof, "proof.out").unwrap();
+    assert!(translation.certified, "{:?}", translation.messages);
+    assert!(
+        !translation
+            .messages
+            .iter()
+            .any(|m| m.contains("also needs")),
+        "{:?}",
+        translation.messages
+    );
+}

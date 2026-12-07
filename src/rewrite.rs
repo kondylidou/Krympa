@@ -8,6 +8,7 @@
 //! inference (Vampire rewrites all occurrences at once).
 
 use crate::regex_cache::cached_regex;
+use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 
 const VAR_NAMES: [&str; 25] = [
@@ -704,18 +705,28 @@ impl Library {
                 (&main_right, &main_left, true),
             ] {
                 let main_pattern = eq(first.clone(), second.clone());
-                let mut subst = Subst::new();
-                let mut paths = Vec::new();
-                let rewrite = (from, to);
-                if match_rewritten(
+                let search = Rewritten {
+                    from,
+                    to,
+                    budget: Cell::new(MATCH_BUDGET),
+                };
+                let mut found = None;
+                search.matches(
                     &main_pattern,
                     &equation,
-                    rewrite,
-                    &mut subst,
+                    &Subst::new(),
                     &[],
-                    &mut paths,
-                ) && !paths.is_empty()
-                {
+                    &[],
+                    &mut |subst, paths| {
+                        // without a rewrite the goal would be an instance of `main`
+                        if paths.is_empty() {
+                            return false;
+                        }
+                        found = Some((subst.clone(), paths.to_vec()));
+                        true
+                    },
+                );
+                if let Some((subst, paths)) = found {
                     let back = self.apply(side, 'B', &subst, default, side_flipped);
                     let closing = self.apply(main, 'A', &subst, default, main_flipped);
                     let proof = format!(
@@ -800,52 +811,74 @@ impl Library {
     }
 }
 
-/// Match `pattern` (an instance of `main`) against `term`, where `term` may
-/// differ from it at some positions by one rewrite `from` -> `to`: there
-/// `term` has an instance of `to` and the pattern an instance of `from`, the
-/// same instance everywhere. The positions are collected in `paths`.
-fn match_rewritten(
-    pattern: &Term,
-    term: &Term,
-    rewrite: (&Term, &Term),
-    subst: &mut Subst,
-    path: &[u8],
-    paths: &mut Vec<Path>,
-) -> bool {
-    let (from, to) = rewrite;
-    // the same here
-    let mut plain = subst.clone();
-    if unify(pattern, term, &mut plain) {
-        *subst = plain;
-        return true;
-    }
-    // rewritten here (not the equation as a whole)
-    if !path.is_empty() {
-        let mut here = subst.clone();
-        if unify(to, term, &mut here) && unify(pattern, from, &mut here) {
-            *subst = here;
-            paths.push(path.to_vec());
+/// The search of `rewrite_then_instance_anywhere` for one rewrite `from` ->
+/// `to` and one way to read `main`.
+struct Rewritten<'a> {
+    from: &'a Term,
+    to: &'a Term,
+    /// how many more subterms the search may look at
+    budget: Cell<usize>,
+}
+
+/// On the proofs of the benchmark suite a search looks at about 200 subterms
+/// at most. The bound only keeps a contrived goal from running for long.
+const MATCH_BUDGET: usize = 10_000;
+
+impl Rewritten<'_> {
+    /// Match `pattern` (a part of `main`) against `term` (the part of the goal
+    /// at `path`), where `term` may differ from it at some positions by the
+    /// rewrite: there `term` has an instance of `to` and the pattern an
+    /// instance of `from`, the same instance everywhere. `paths` are the
+    /// positions rewritten so far.
+    ///
+    /// A subterm can often be matched in several ways, and the first one may
+    /// not fit the rest of the goal. So each way is passed to `rest`, which
+    /// matches what remains, and the search stops at the first that `rest`
+    /// accepts.
+    fn matches(
+        &self,
+        pattern: &Term,
+        term: &Term,
+        subst: &Subst,
+        path: &[u8],
+        paths: &[Path],
+        rest: &mut dyn FnMut(&Subst, &[Path]) -> bool,
+    ) -> bool {
+        if self.budget.get() == 0 {
+            return false;
+        }
+        self.budget.set(self.budget.get() - 1);
+        // the same here
+        let mut plain = subst.clone();
+        if unify(pattern, term, &mut plain) && rest(&plain, paths) {
             return true;
         }
-    }
-    // the same operation, with rewrites below
-    let pattern = walk(pattern, subst).clone();
-    match (&pattern, term) {
-        (Term::Op(p1, p2), Term::Op(t1, t2)) | (Term::Eq(p1, p2), Term::Eq(t1, t2)) => {
-            let mut trial = subst.clone();
-            let mut found = Vec::new();
-            let left = [path, &[1]].concat();
-            let right = [path, &[2]].concat();
-            if match_rewritten(p1, t1, rewrite, &mut trial, &left, &mut found)
-                && match_rewritten(p2, t2, rewrite, &mut trial, &right, &mut found)
+        // rewritten here (not the equation as a whole)
+        if !path.is_empty() {
+            let mut here = subst.clone();
+            if unify(self.to, term, &mut here)
+                && unify(pattern, self.from, &mut here)
+                && rest(&here, &[paths, &[path.to_vec()]].concat())
             {
-                *subst = trial;
-                paths.extend(found);
                 return true;
             }
-            false
         }
-        _ => false,
+        // the same operation, with a rewrite below (without one, this is the
+        // first case again)
+        let pattern = walk(pattern, subst).clone();
+        match (&pattern, term) {
+            (Term::Op(p1, p2), Term::Op(t1, t2)) | (Term::Eq(p1, p2), Term::Eq(t1, t2)) => {
+                let left = [path, &[1]].concat();
+                let right = [path, &[2]].concat();
+                let before = paths.len();
+                self.matches(p1, t1, subst, &left, paths, &mut |subst, paths| {
+                    self.matches(p2, t2, subst, &right, paths, &mut |subst, paths| {
+                        paths.len() > before && rest(subst, paths)
+                    })
+                })
+            }
+            _ => false,
+        }
     }
 }
 

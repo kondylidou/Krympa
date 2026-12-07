@@ -242,7 +242,8 @@ the file needs only core Lean. Terms over one binary operation `op` only.
   step lists. If those do not suffice it tries the other equations proved so
   far and reports it. When the rewritten subterm occurs often and only some
   occurrences are rewritten, the positions are found by matching the goal
-  against the second equation directly (`match_rewritten`).
+  against the second equation directly (`Rewritten::matches`). A subterm can
+  often be matched in several ways, so that search backtracks.
 - It prints how many steps rewrite a subterm and how many only instantiate an
   earlier equation, and notes steps that nothing depends on.
 - A step that is not a single rewrite is left as `sorry`, and Lean is not run.

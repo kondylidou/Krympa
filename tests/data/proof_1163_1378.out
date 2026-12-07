@@ -1,0 +1,29 @@
+% === Input Problem ===
+fof(a1, axiom,
+    ! [X0, X1, X2, X3] :
+        (X0 = op(X1,op(op(X2,op(X1,X0)),X0)))
+).
+
+fof(conjecture0, conjecture,
+    ! [X0, X1, X2, X3] :
+        (X0 = op(X1,op(op(op(X2,X1),X3),X0)))
+).
+
+
+% === Superposition Steps ===
+% lemma_0001: op(op(X1,op(X0,X2)),X2) = op(X0,op(op(X3,X2),op(op(X1,op(X0,X2)),X2))) | deps: a_1: ! [X0,X1,X2,X3] : op(X1,op(op(X2,op(X1,X0)),X0)) = X0
+
+% === Superposition Steps ===
+% lemma_0002: op(op(X1,op(X0,X2)),op(X2,X2)) = X2 | deps: a_1: ! [X0,X1,X2,X3] : op(X1,op(op(X2,op(X1,X0)),X0)) = X0
+% lemma_0003: op(X5,X5) = op(op(X3,op(X4,X5)),op(op(X6,X5),op(X5,X5))) | deps: a_1: ! [X0,X1,X2,X3] : op(X1,op(op(X2,op(X1,X0)),X0)) = X0, lemma_0002: op(op(X1,op(X0,X2)),op(X2,X2)) = X2
+% lemma_0004: op(op(X8,X7),op(X7,X7)) = op(op(X5,op(X6,X7)),op(op(X9,op(X7,X7)),op(op(X8,X7),op(X7,X7)))) | deps: lemma_0001, lemma_0002: op(op(X1,op(X0,X2)),op(X2,X2)) = X2
+% lemma_0005: op(op(X5,op(X6,X7)),op(X7,X7)) = op(op(X8,X7),op(X7,X7)) | deps: lemma_0004: op(op(X8,X7),op(X7,X7)) = op(op(X5,op(X6,X7)),op(op(X9,op(X7,X7)),op(op(X8,X7),op(X7,X7)))), lemma_0003: op(X5,X5) = op(op(X3,op(X4,X5)),op(op(X6,X5),op(X5,X5)))
+% lemma_0006: op(op(X8,X7),op(X7,X7)) = X7 | deps: lemma_0005: op(op(X5,op(X6,X7)),op(X7,X7)) = op(op(X8,X7),op(X7,X7)), lemma_0002: op(op(X1,op(X0,X2)),op(X2,X2)) = X2
+% small_step_lemma_0009: op(X5,X5) = op(op(X3,op(X4,X5)),X5) | deps: lemma_0003: op(X5,X5) = op(op(X3,op(X4,X5)),op(op(X6,X5),op(X5,X5))), lemma_0006: op(op(X8,X7),op(X7,X7)) = X7
+
+% === Superposition Steps ===
+% lemma_0007: op(X2,X2) = op(X0,op(op(X3,X2),op(X2,X2))) | deps: lemma_0001, small_step_lemma_0009
+% lemma_0008: op(X1,op(X0,X0)) = X0 | deps: a_1: ! [X0,X1,X2,X3] : op(X1,op(op(X2,op(X1,X0)),X0)) = X0, small_step_lemma_0009
+% lemma_0010: op(X0,X2) = op(X2,X2) | deps: lemma_0007: op(X2,X2) = op(X0,op(op(X3,X2),op(X2,X2))), lemma_0008: op(X1,op(X0,X0)) = X0
+% conjecture: ! [X0,X1,X2,X3] : X0 = op(X1,op(op(op(X2,X1),X3),X0)) | deps: lemma_0008: ! [X0,X1] : X0 = op(X1,op(X0,X0)), lemma_0010: op(X0,X2) = op(X2,X2)
+
