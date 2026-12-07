@@ -2,9 +2,17 @@
 # Run Krympa on every problem of every benchmark file Proofs*.lean in this
 # folder, then print a summary of the step counts.
 #
-# Usage: ./run [--eager] [timeout_secs] [krympa_binary]
+# Usage: ./run [options] [timeout_secs] [krympa_binary]
 #
-#   --eager   prove every lemma, as `krympa --eager` does
+#   --eager               prove every lemma, as `krympa --eager` does
+#   --variants <letters>  prove the lemmas in these variants only, as
+#                         `krympa --variants` does: b = big-step,
+#                         s = small-step, a = abstracted, e.g. `--variants sa`
+#   --vampire-proofs <folder>
+#                         start every problem from its Vampire proof in this
+#                         folder (the vampire_proof_*.out files of an earlier
+#                         run) instead of running Vampire again, so that the
+#                         two runs can be compared
 
 BENCHMARK_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$BENCHMARK_DIR")"
@@ -17,12 +25,21 @@ KRYMPA_BINARY_DEFAULT="$ROOT/krympa"
 TIMEOUT_SECS=600
 KRYMPA_BINARY="$KRYMPA_BINARY_DEFAULT"
 
-# argument parsing
-EAGER=()
-if [ "$1" = "--eager" ]; then
-    EAGER=(--eager)
-    shift
-fi
+# argument parsing: first the options that are passed on to krympa
+FLAGS=()
+LEMMAS="those the search can use"
+VARIANTS="all"
+VAMPIRE_PROOFS="from Vampire, run now"
+while [[ "$1" == --* ]]; do
+    case "$1" in
+        --eager) FLAGS+=(--eager); LEMMAS="all"; shift ;;
+        --variants) FLAGS+=(--variants "$2"); VARIANTS="$2"; shift 2 ;;
+        --vampire-proofs)
+            # the benchmark binary is started from here, so any path works
+            FLAGS+=(--vampire-proofs "$2"); VAMPIRE_PROOFS="$2"; shift 2 ;;
+        *) echo "Unknown option: $1"; exit 1 ;;
+    esac
+done
 if [ $# -ge 1 ]; then
     if [[ "$1" =~ ^[0-9]+$ ]]; then
         TIMEOUT_SECS="$1"
@@ -34,8 +51,8 @@ if [ $# -ge 1 ]; then
 fi
 
 if [ $# -gt 2 ]; then
-    echo "Usage: $0 [--eager] [timeout_secs] [krympa_binary]"
-    echo "   or: $0 [--eager] [krympa_binary]"
+    echo "Usage: $0 [--eager] [--variants <letters>] [--vampire-proofs <folder>] [timeout_secs] [krympa_binary]"
+    echo "   or: $0 [--eager] [--variants <letters>] [--vampire-proofs <folder>] [krympa_binary]"
     exit 1
 fi
 
@@ -47,7 +64,9 @@ echo "======================================"
 echo "Krympa benchmark run starting"
 echo "Timeout per benchmark : ${TIMEOUT_SECS}s"
 echo "Krympa binary         : ${KRYMPA_BINARY}"
-echo "Lemmas proved         : ${EAGER[0]:-those the search can use}"
+echo "Lemmas proved         : ${LEMMAS}"
+echo "Lemma variants        : ${VARIANTS}"
+echo "Vampire proofs        : ${VAMPIRE_PROOFS}"
 echo "Logs directory        : ${BENCHMARK_DIR}/output_logs"
 echo "======================================"
 echo
@@ -70,7 +89,7 @@ run_benchmark_file() {
     log_file="$BENCHMARK_DIR/output_logs/${base}.log"
     echo "Running benchmarking for $base (timeout=${TIMEOUT_SECS}s)..."
 
-    "$BENCHMARK_BINARY" "${EAGER[@]}" "$input_folder" "$TIMEOUT_SECS" "$KRYMPA_BINARY" > "$log_file" 2>&1
+    "$BENCHMARK_BINARY" "${FLAGS[@]}" "$input_folder" "$TIMEOUT_SECS" "$KRYMPA_BINARY" > "$log_file" 2>&1
 
     echo "Finished benchmarking for $base"
     echo "Log written to $log_file"

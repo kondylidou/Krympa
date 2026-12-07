@@ -1,6 +1,6 @@
 use krympa::execution::{
-    absolute, apply_flags, eager_requested, enter_krympa_home, parse_flags, parse_request, Request,
-    WholeRun,
+    absolute, apply_flags, eager_requested, enter_krympa_home, parse_flags, parse_request,
+    variants_named, Request, WholeRun,
 };
 use krympa::utils::extract_suffix;
 use krympa::{collect, compress, lean, minimize, problem, provers};
@@ -8,13 +8,18 @@ use std::path::Path;
 use std::{env, fs, process};
 
 const USAGE: &str = "Usage: krympa [--no-compress] [--lean] [--vampire-proof <file>] \
-     [--eager] [--term-size] [--refine] [--debug] [--sequential] [--vampire <exe>] [--twee <exe>] <problem.p>\n\
+     [--eager] [--variants <letters>] [--term-size] [--refine] [--debug] [--sequential] \
+     [--vampire <exe>] [--twee <exe>] <problem.p>\n\
      One phase only: krympa [flags] <run_vampire|collect|minimize|group> <problem.p>\n\
      On a proof file: krympa <lean|compress> <proof.out>";
 
 fn main() {
     let raw_args: Vec<String> = env::args().skip(1).collect();
     let (flags, args) = parse_flags(&raw_args);
+    if let Some(Err(problem)) = flags.variants.as_deref().map(variants_named) {
+        krympa::klog_error!("{}\n{}", problem, USAGE);
+        process::exit(2);
+    }
     apply_flags(flags);
 
     let request = parse_request(&args).unwrap_or_else(|problem| {

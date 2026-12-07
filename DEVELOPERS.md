@@ -79,7 +79,8 @@ INPUT=benchmarks/input11/Equation650_implies_Equation448.p
 ./krympa minimize "$INPUT"
 ```
 
-`--eager` is read by `collect`, `--term-size` and `--refine` by `minimize`;
+`--eager` and `--variants` are read by `collect`, `--term-size` and `--refine`
+by `minimize`;
 `--no-compress`, `--lean` and `--vampire-proof` only go with a whole run, which
 removes avoidable steps at the end unless told not to. With `--vampire-proof
 <file>`, the whole run writes that file to `output/vampire_proof_<name>.out`
@@ -91,7 +92,7 @@ with a non-zero status. `./krympa lean <proof.out>` and
 | Phase | What it does |
 |---|---|
 | `run_vampire` | Proves the problem with Vampire and turns the refutation into a forward proof. The equations it derives are the lemmas, numbered in order. |
-| `collect` | Proves the lemmas the search can use (every lemma with `--eager`; see [Which Lemmas Are Proved](#which-lemmas-are-proved)) in three variants with Vampire and Twee (7 s per call) and keeps the shortest proof. Big-step: from the axioms. Small-step: from the axioms and all earlier lemmas. Abstracted: from the axioms, with one subterm of the lemma replaced by a variable. Then it shortens: it proves small-step lemmas again, using the abstracted statement of an earlier lemma where that variant was kept. |
+| `collect` | Proves the lemmas the search can use (every lemma with `--eager`; see [Which Lemmas Are Proved](#which-lemmas-are-proved)) in three variants (fewer with `--variants`) with Vampire and Twee (7 s per call) and keeps the shortest proof. Big-step: from the axioms. Small-step: from the axioms and all earlier lemmas. Abstracted: from the axioms, with one subterm of the lemma replaced by a variable. Then it shortens: it proves small-step lemmas again, using the abstracted statement of an earlier lemma where that variant was kept. |
 | `minimize` | Tries each of the last 5 lemmas as arrival lemma and, for each, the lemmas its proof depends on as departure lemma. The proof then has three segments: axioms to departure lemma, departure to arrival lemma, arrival lemma to conjecture. The first is taken from the Vampire proof, the other two are proved again by both provers. The combination with the fewest steps is written out, unless Vampire's own proof is shorter or no combination works: then Vampire's proof, in the same format (`keep_shorter_than_vampire`). |
 | `group` | Optional analysis: groups the lemmas by the axioms their proofs use, in `output/structural_groups.txt`. |
 
@@ -118,14 +119,21 @@ The benchmarks are the files `benchmarks/Proofs*.lean`, with the equations in
 |---|---|
 | `../benchmarking_binary generate Proofs11.lean` | Writes the problems of one benchmark file to `input11/`, one `.p` file each. |
 | `./run_checked [--eager] [--term-size] [--refine] <problem.p>` | Runs Krympa, checks the proof in Lean, removes avoidable steps and checks again. Exit status 0 only if Lean accepted both. |
-| `./run [--eager] [timeout] [binary]` | Generates the problems of every benchmark file and runs the three phases on each, one by one (`collect` with `--eager` if given), with a limit of `timeout` seconds per phase (default 600) and the given Krympa binary (default `../krympa`). Logs go to `output_logs/`; at the end it prints their summary. |
+| `./run [--eager] [--variants <letters>] [--vampire-proofs <folder>] [timeout] [binary]` | Generates the problems of every benchmark file and runs the three phases on each, one by one (`collect` with `--eager` and `--variants` if given), with a limit of `timeout` seconds per phase (default 600) and the given Krympa binary (default `../krympa`). Logs go to `output_logs/`; at the end it prints their summary. |
 | `../benchmarking_binary summarize output_logs` | The summary: per benchmark file and overall, the average number of steps of Vampire's and Krympa's proofs, for all problems and for those whose Vampire proof has at least 15 steps. |
 
 `run` reads the line `[RESULT] Total steps:` from Krympa's output, so that line
-must keep its wording. The older Linux binaries that use only some of the lemma
-variants (`krympa_bs`, `krympa_sa`, `krympa_ba`, `krympa_bsa`; b = big-step,
-s = small-step, a = abstracted) are in the git history, up to commit `308f3c2`.
-They expect the earlier layout, with the code in `rust/`.
+must keep its wording. `./run --variants sa` runs the suite with the small-step
+and the abstracted variant only (b = big-step, s = small-step, a = abstracted),
+which is how the configurations BA, SA, BS and BSA of the paper are compared.
+For such a comparison the runs should shorten the same proofs, and Vampire's
+proof of a problem can differ from run to run. So run one configuration, keep
+its `output/vampire_proof_*.out` files in a folder, and give that folder to the
+other runs with `--vampire-proofs`. They then start from those proofs instead
+of running Vampire.
+The older Linux binaries for them (`krympa_bs`, `krympa_sa`, `krympa_ba`,
+`krympa_bsa`) are in the git history, up to commit `308f3c2`. They expect the
+earlier layout, with the code in `rust/`.
 
 How the averages are counted: a problem where a phase ran out of time is left
 out. Krympa's count is never above Vampire's, since `minimize` keeps Vampire's
@@ -178,6 +186,9 @@ A Twee proof, unchanged: each `= { by ... }` is one step.
 so `collect` proves exactly those:
 
 1. The lemma problems are written in all three variants, but not proved.
+   With `--variants`, the later steps prove a lemma in the named variants
+   only. The problems of the other variants are still written, since lemma
+   statements are read from them.
 2. The arrival candidates are proved: going back from the end of the proof, the
    first 5 lemmas that have no Skolem constant and a proof.
 3. For each proved lemma, the lemmas its kept Twee proof cites are proved next.

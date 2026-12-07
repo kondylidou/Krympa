@@ -1,7 +1,8 @@
 //! Phases 1 and 2: prove the lemmas of Vampire's proof and shorten their proofs.
 //!
 //! A lemma is proved in three variants (big-step, small-step, abstracted) with
-//! two provers, and the shortest proof is kept. `minimize` only ever looks at
+//! two provers, and the shortest proof is kept. `--variants` leaves some of
+//! the variants out. `minimize` only ever looks at
 //! the lemmas it can reach from its arrival candidates, so only those are
 //! proved:
 //!
@@ -11,6 +12,7 @@
 //! "Uses" means what it means in `minimize`: the lemmas cited by the Twee
 //! proof of the kept variant. With `--eager`, every lemma is proved instead.
 
+use crate::execution::variants_in_use;
 use crate::minimize::MAX_ARRIVAL_CANDIDATES;
 use crate::provers::{proof_length, prove_lemmas, prove_lemmas_into, reset_proof_dir};
 use crate::regex_cache::cached_regex;
@@ -67,18 +69,21 @@ fn collect_needed_lemmas(vampire_file: &str, summary_file: &str, suffix: &str) {
         save_summary(&lemmas.proved, suffix);
     }
 
+    // every variant in use with each of the two provers
+    let runs_per_lemma = 2 * variants_in_use().len();
     crate::klog_info!(
         "[INFO] Proved {} of {} lemmas ({} prover runs instead of {}) in {:.0} s",
         lemmas.attempted.len(),
         lemmas.files.len(),
-        6 * lemmas.attempted.len(),
-        6 * lemmas.files.len(),
+        runs_per_lemma * lemmas.attempted.len(),
+        runs_per_lemma * lemmas.files.len(),
         started.elapsed().as_secs_f64()
     );
 }
 
 /// Write the lemma problems of the Vampire proof in all three variants
-/// (big-step, small-step, abstracted) and return the files. Nothing is proved.
+/// (big-step, small-step, abstracted) and return the files of the variants in
+/// use, which are the ones to prove. Nothing is proved here.
 fn extract_lemma_files(proof_file: &str) -> Vec<String> {
     let lemmas_dir = "lemmas".to_string();
 
@@ -93,6 +98,10 @@ fn extract_lemma_files(proof_file: &str) -> Vec<String> {
     }
 
     let modes = ["big-step", "small-step", "abstracted"];
+    let in_use = variants_in_use();
+    if in_use.len() < modes.len() {
+        crate::klog_info!("[INFO] Lemma variants in use: {}", in_use.join(", "));
+    }
     let mut all_lemma_files = Vec::new();
 
     for mode in &modes {
@@ -120,7 +129,11 @@ fn extract_lemma_files(proof_file: &str) -> Vec<String> {
                     fs::remove_file(&new_path).expect("Failed to remove lemma file");
                     continue;
                 }
-                all_lemma_files.push(new_path.to_string_lossy().to_string());
+                // The statements of the other variants are still read later
+                // on, so their files stay. They are just not proved.
+                if in_use.contains(mode) {
+                    all_lemma_files.push(new_path.to_string_lossy().to_string());
+                }
             }
         }
     }
@@ -160,7 +173,7 @@ fn save_summary(results: &HashMap<u32, (String, String, String)>, suffix: &str) 
 
 /// The lemmas of a Vampire proof and what has been proved of them so far.
 struct Lemmas {
-    /// lemma number -> its problem files (big-step, small-step, abstracted)
+    /// lemma number -> its problem files, one for each variant in use
     files: BTreeMap<u32, Vec<String>>,
     /// lemma number -> (kept variant, prover, proof), as in `summary.json`
     proved: HashMap<u32, (String, String, String)>,
@@ -183,7 +196,8 @@ impl Lemmas {
         }
     }
 
-    /// Prove the given lemmas in all variants; returns the ones that were proved.
+    /// Prove the given lemmas in every variant in use; returns the ones that
+    /// were proved.
     fn prove(&mut self, numbers: &BTreeSet<u32>) -> BTreeSet<u32> {
         let files: Vec<String> = numbers
             .iter()

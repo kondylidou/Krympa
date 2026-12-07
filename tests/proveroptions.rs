@@ -106,6 +106,27 @@ fn every_lemma_is_proved_only_when_asked_for() {
 }
 
 #[test]
+fn the_lemma_variants_can_be_restricted() {
+    use krympa::execution::{parse_flags, variants_named};
+    let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    // all three unless told otherwise
+    assert_eq!(parse_flags(&args(&["collect", "p.p"])).0.variants, None);
+    let (flags, rest) = parse_flags(&args(&["--variants", "SA", "collect", "p.p"]));
+    assert_eq!(flags.variants.as_deref(), Some("sa"));
+    assert_eq!(rest, ["collect", "p.p"]);
+    assert_eq!(variants_named("sa"), Ok(vec!["small-step", "abstracted"]));
+    assert_eq!(
+        variants_named("asb"),
+        Ok(vec!["big-step", "small-step", "abstracted"])
+    );
+    assert_eq!(variants_named("b"), Ok(vec!["big-step"]));
+    // no variant, an unknown letter, a letter twice, a forgotten value
+    for letters in ["", "x", "sax", "ss", "p.p"] {
+        assert!(variants_named(letters).is_err(), "{}", letters);
+    }
+}
+
+#[test]
 fn a_whole_run_removes_avoidable_steps_unless_told_not_to() {
     use krympa::execution::{Request, WholeRun};
     let Ok(Request::Whole { options, .. }) = request(&["p.p"]) else {

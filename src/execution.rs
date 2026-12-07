@@ -21,6 +21,7 @@ static EXECUTION_MODE: OnceLock<ExecutionMode> = OnceLock::new();
 static TERM_SIZE_AWARE: OnceLock<bool> = OnceLock::new();
 static REFINE: OnceLock<bool> = OnceLock::new();
 static EAGER: OnceLock<bool> = OnceLock::new();
+static VARIANTS: OnceLock<String> = OnceLock::new();
 static VAMPIRE_EXECUTABLE: OnceLock<Option<String>> = OnceLock::new();
 static TWEE_EXECUTABLE: OnceLock<Option<String>> = OnceLock::new();
 
@@ -41,6 +42,37 @@ pub fn refine_requested() -> bool {
 /// only the lemmas the search can use.
 pub fn eager_requested() -> bool {
     *EAGER.get_or_init(|| false)
+}
+
+/// The variants of a lemma problem, each with its letter in `--variants`.
+pub const VARIANTS_BY_LETTER: [(char, &str); 3] =
+    [('b', "big-step"), ('s', "small-step"), ('a', "abstracted")];
+
+/// The variants that the letters of `--variants` name, e.g. "sa". The letters
+/// must name at least one variant and none twice.
+pub fn variants_named(letters: &str) -> Result<Vec<&'static str>, String> {
+    let named: Vec<&str> = VARIANTS_BY_LETTER
+        .iter()
+        .filter(|(letter, _)| letters.contains(*letter))
+        .map(|(_, variant)| *variant)
+        .collect();
+    if named.is_empty() || named.len() != letters.chars().count() {
+        return Err(format!(
+            "--variants needs some of the letters b, s and a (big-step, small-step, \
+             abstracted), for example 'sa'; got '{}'",
+            letters
+        ));
+    }
+    Ok(named)
+}
+
+/// The variants in which `collect` proves a lemma: all three, unless
+/// `--variants` names fewer.
+pub fn variants_in_use() -> Vec<&'static str> {
+    VARIANTS
+        .get()
+        .and_then(|letters| variants_named(letters).ok())
+        .unwrap_or_else(|| VARIANTS_BY_LETTER.iter().map(|(_, v)| *v).collect())
 }
 
 /// The Vampire executable given with `--vampire`, if any.
@@ -65,6 +97,8 @@ pub struct Flags {
     /// `--eager`: prove every lemma of Vampire's proof, instead of only the
     /// lemmas the search can use
     pub eager: bool,
+    /// `--variants <letters>`: prove the lemmas in these variants only
+    pub variants: Option<String>,
     /// `--debug`: full trace
     pub debug: bool,
     /// `--vampire <exe>`, `--twee <exe>`
@@ -83,6 +117,10 @@ pub fn parse_flags(args: &[String]) -> (Flags, Vec<String>) {
             "--term-size" => flags.term_size = true,
             "--refine" => flags.refine = true,
             "--eager" => flags.eager = true,
+            "--variants" => {
+                let letters = args.next().cloned().unwrap_or_default();
+                flags.variants = Some(letters.to_ascii_lowercase());
+            }
             "--debug" => flags.debug = true,
             "--vampire" => flags.vampire = args.next().cloned(),
             "--twee" => flags.twee = args.next().cloned(),
@@ -102,6 +140,9 @@ pub fn apply_flags(flags: Flags) {
     let _ = TERM_SIZE_AWARE.set(flags.term_size);
     let _ = REFINE.set(flags.refine);
     let _ = EAGER.set(flags.eager);
+    if let Some(letters) = flags.variants {
+        let _ = VARIANTS.set(letters);
+    }
     let _ = VAMPIRE_EXECUTABLE.set(flags.vampire);
     let _ = TWEE_EXECUTABLE.set(flags.twee);
     if flags.debug {

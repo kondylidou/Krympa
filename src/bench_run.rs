@@ -1,7 +1,6 @@
 use crate::provers::proof_length;
 use crate::utils::extract_suffix;
 use std::fs;
-use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -22,8 +21,18 @@ pub struct BenchmarkResult {
 /// `input_folder`: folder with input files
 /// `krympa_bin`: path to prebuilt krympa binary
 /// `timeout_secs`: per-command timeout (seconds)
-/// `eager`: pass `--eager` on to Krympa
-pub fn run(input_folder: &str, krympa_bin: &str, timeout_secs: u64, eager: bool) {
+/// `flags`: passed on to Krympa (`--eager`, `--variants <letters>`)
+/// `vampire_proofs`: a folder with the `vampire_proof_<problem>.out` files of
+/// an earlier run. Every problem then starts from its proof there and Vampire
+/// is not run on it again, so that two runs can be compared from the same
+/// start.
+pub fn run(
+    input_folder: &str,
+    krympa_bin: &str,
+    timeout_secs: u64,
+    flags: &[String],
+    vampire_proofs: Option<&str>,
+) {
     let input_dir = Path::new(input_folder);
     if !input_dir.is_dir() {
         crate::klog_error!(
@@ -45,12 +54,17 @@ pub fn run(input_folder: &str, krympa_bin: &str, timeout_secs: u64, eager: bool)
         })
         .collect();
 
-    let flags: &[&str] = if eager { &["--eager"] } else { &[] };
     let mut all_results: Vec<BenchmarkResult> = Vec::new();
 
     crate::klog_info!("Starting benchmarking in folder: {}", input_dir.display());
     crate::klog_info!("Output folder: {}", output_dir.display());
     crate::klog_info!("Per-command timeout: {} seconds", timeout_secs);
+    if !flags.is_empty() {
+        crate::klog_info!("Krympa flags: {}", flags.join(" "));
+    }
+    if let Some(folder) = vampire_proofs {
+        crate::klog_info!("Vampire proofs from: {}", folder);
+    }
 
     'file_loop: for input_file in input_files {
         let input_str = input_file.to_string_lossy().to_string();
@@ -59,7 +73,26 @@ pub fn run(input_folder: &str, krympa_bin: &str, timeout_secs: u64, eager: bool)
         let mut vampire_steps: Option<usize> = None;
         let mut minimized_steps: Option<usize> = None;
 
+        let vampire_name = format!("vampire_proof_{}.out", extract_suffix(&input_str));
+        let vampire_file = output_dir.join(&vampire_name);
+
         for cmd in &PHASES {
+            if let (&"run_vampire", Some(folder)) = (cmd, vampire_proofs) {
+                // A proof left by an earlier run must not pass for the saved one.
+                let _ = fs::remove_file(&vampire_file);
+                let saved = Path::new(folder).join(&vampire_name);
+                if let Err(error) = fs::copy(&saved, &vampire_file) {
+                    crate::klog_warn!("No saved Vampire proof {}: {}", saved.display(), error);
+                    all_results.push(BenchmarkResult {
+                        file: input_str.clone(),
+                        vampire_steps: None,
+                        minimized_steps: None,
+                    });
+                    continue 'file_loop;
+                }
+                vampire_steps = vampire_proof_steps(&vampire_file);
+                continue;
+            }
             crate::klog_debug!("Running '{} {}' ...", cmd, input_str);
 
             let mut child = match Command::new(krympa_bin)
@@ -114,17 +147,7 @@ pub fn run(input_folder: &str, krympa_bin: &str, timeout_secs: u64, eager: bool)
 
             // --- Vampire proof length ---
             if *cmd == "run_vampire" {
-                let suffix = extract_suffix(&input_str);
-                let vampire_file = output_dir.join(format!("vampire_proof_{}.out", suffix));
-
-                if vampire_file.exists() {
-                    let mut content = String::new();
-                    if let Ok(mut file) = fs::File::open(&vampire_file) {
-                        if file.read_to_string(&mut content).is_ok() {
-                            vampire_steps = Some(proof_length("vampire", &content));
-                        }
-                    }
-                }
+                vampire_steps = vampire_proof_steps(&vampire_file);
             }
 
             // --- Minimized proof length ---
@@ -212,6 +235,12 @@ pub fn run(input_folder: &str, krympa_bin: &str, timeout_secs: u64, eager: bool)
 
     crate::klog_info!("====================================");
     crate::klog_info!("All benchmarking runs completed.");
+}
+
+/// The number of steps of the Vampire proof in `output/`, if the file is there.
+fn vampire_proof_steps(vampire_file: &Path) -> Option<usize> {
+    let content = fs::read_to_string(vampire_file).ok()?;
+    Some(proof_length("vampire", &content))
 }
 
 // ---------------------------------------------------------------------------
