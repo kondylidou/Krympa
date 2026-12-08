@@ -430,7 +430,10 @@ pub fn prove_lemmas_into(
                 if a.2 != b.2 {
                     a.2.cmp(&b.2)
                 } else {
-                    // Tie-breaker: prefer "twee" over "vampire" over others
+                    // Tie-breaker: prefer the small-step variant, since only a
+                    // lemma kept in that variant can be a departure lemma; then
+                    // "twee" over "vampire" over others
+                    let variant = |file: &String| !file.starts_with("small_step_lemma_");
                     let order = |p: &String| {
                         if p == "twee" {
                             0
@@ -440,7 +443,7 @@ pub fn prove_lemmas_into(
                             2
                         }
                     };
-                    order(&a.0).cmp(&order(&b.0))
+                    (variant(&a.3), order(&a.0)).cmp(&(variant(&b.3), order(&b.0)))
                 }
             })
         {
